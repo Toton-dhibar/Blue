@@ -15,6 +15,8 @@ Captures hosts from multiple sources:
 - **Server Addresses**: address, serverAddress from custom configs
 - **Query Parameters**: ?host= from URL query strings
 - **Destination Domains**: Actual connection destinations
+- **TCP Destinations** ⭐ NEW: tcp:hostname:port patterns (e.g., tcp:bug.cloudflare.com:443)
+- **WebSocket URLs** ⭐ NEW: ws:// and wss:// URL patterns (e.g., ws://speedtest.net/ws)
 
 ### 2. Protocol Support
 Monitors all protocols:
@@ -109,6 +111,18 @@ Monitors all protocols:
 ```
 - ?host=example.com
 - &host=example.com
+```
+
+#### TCP Destination (Enhanced)
+```
+- tcp:bug.cloudflare.com:443
+- accepted tcp:cdn.cloudflare.net:443
+```
+
+#### WebSocket URLs (Enhanced)
+```
+- ws://speedtest.net/ws
+- wss://secure.example.com/wss
 ```
 
 ## Menu Options
