@@ -272,6 +272,38 @@ Possible improvements:
 - Per-protocol quota limits
 - Quota usage API endpoint
 
+## Main Menu Integration
+
+The main menu now displays a real-time summary of all user bandwidth and quota information:
+
+### What's Displayed
+When you access the main menu (option 4 or `menu` command), you'll see:
+
+```
+ │  Quota Users     :  5 users (2 over limit)
+ │  Total Usage     :  45.3GB
+```
+
+This summary shows:
+- **Total number of users with quotas** - How many users have bandwidth limits configured
+- **Users over limit** - Number of users who have exceeded their quota
+- **Total usage** - Combined bandwidth usage across all quota users
+
+### How It Works
+- Automatically queries the Xray stats API for all users with quotas
+- Calculates real-time usage for each user
+- Displays a compact summary in the server information section
+- Only shows when there are users with quotas configured
+- Updates every time you view the menu
+
+### Benefits
+- Quick overview of quota status without entering sub-menus
+- Immediate visibility of users over their limits
+- Helps administrators monitor overall system usage
+- No performance impact when no quotas are configured
+
+For detailed per-user information, use option 17 (BANDWIDTH QUOTAS) from the main menu.
+
 ## Summary
 
 This bandwidth quota system provides:
@@ -282,5 +314,6 @@ This bandwidth quota system provides:
 - ✅ 3x-ui compatible logic
 - ✅ Systemd service integration
 - ✅ Comprehensive logging
+- ✅ Main menu quota summary display
 
 For questions or issues, refer to the main project documentation or check system logs.

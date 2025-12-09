@@ -205,6 +205,18 @@ cname=$(awk -F: '/model name/ {name=$2} END {print name}' /proc/cpuinfo)
 cores=$(awk -F: '/model name/ {core++} END {print core}' /proc/cpuinfo)
 freq=$(awk -F: ' /cpu MHz/ {freq=$2} END {print freq}' /proc/cpuinfo)
 
+# Helper function to convert bytes to human readable (for quota summary)
+bytes_to_human_mini() {
+    local bytes="$1"
+    if [ "$bytes" -ge 1073741824 ]; then
+        echo "$(awk "BEGIN {printf \"%.1fGB\", $bytes/1073741824}")"
+    elif [ "$bytes" -ge 1048576 ]; then
+        echo "$(awk "BEGIN {printf \"%.1fMB\", $bytes/1048576}")"
+    else
+        echo "$(awk "BEGIN {printf \"%.0fKB\", $bytes/1024}")"
+    fi
+}
+
 # Function to get bandwidth/quota summary
 get_bw_quota_summary() {
     local QUOTA_CONF="/etc/xray/client-quotas.conf"
@@ -214,41 +226,19 @@ get_bw_quota_summary() {
     local over_limit_users=0
     local total_usage_bytes=0
     
-    if [ -f "$QUOTA_CONF" ] && [ -s "$QUOTA_CONF" ]; then
-        # Helper function to convert bytes to human readable
-        bytes_to_human_mini() {
-            local bytes="$1"
-            if [ "$bytes" -ge 1073741824 ]; then
-                echo "$(awk "BEGIN {printf \"%.1fGB\", $bytes/1073741824}")"
-            elif [ "$bytes" -ge 1048576 ]; then
-                echo "$(awk "BEGIN {printf \"%.1fMB\", $bytes/1048576}")"
-            else
-                echo "$(awk "BEGIN {printf \"%.0fKB\", $bytes/1024}")"
-            fi
-        }
-        
-        # Get user traffic from xray stats API
-        get_user_traffic_quick() {
-            local email="$1"
-            local uplink=0
-            local downlink=0
-            
-            if command -v xray &> /dev/null; then
-                uplink=$(xray api statsquery --server=127.0.0.1:10085 -pattern "user>>>$email>>>traffic>>>uplink" 2>/dev/null | grep -oE '"value":"[0-9]+"' | grep -oE '[0-9]+' | head -1)
-                [ -z "$uplink" ] && uplink=0
-                
-                downlink=$(xray api statsquery --server=127.0.0.1:10085 -pattern "user>>>$email>>>traffic>>>downlink" 2>/dev/null | grep -oE '"value":"[0-9]+"' | grep -oE '[0-9]+' | head -1)
-                [ -z "$downlink" ] && downlink=0
-            fi
-            
-            echo $((uplink + downlink))
-        }
-        
+    if [ -f "$QUOTA_CONF" ] && [ -s "$QUOTA_CONF" ] && command -v xray &> /dev/null; then
         while IFS='|' read -r email total_bytes enabled; do
-            [ -z "$email" ] && continue
+            [ -z "$email" ] || [ "$enabled" != "true" ] && continue
             ((total_quota_users++))
             
-            local current_usage=$(get_user_traffic_quick "$email")
+            # Get uplink and downlink in one query block
+            local stats=$(xray api statsquery --server=127.0.0.1:10085 -pattern "user>>>$email>>>traffic" 2>/dev/null)
+            local uplink=$(echo "$stats" | grep "uplink" | grep -oE '"value":"[0-9]+"' | grep -oE '[0-9]+' | head -1)
+            local downlink=$(echo "$stats" | grep "downlink" | grep -oE '"value":"[0-9]+"' | grep -oE '[0-9]+' | head -1)
+            [ -z "$uplink" ] && uplink=0
+            [ -z "$downlink" ] && downlink=0
+            
+            local current_usage=$((uplink + downlink))
             total_usage_bytes=$((total_usage_bytes + current_usage))
             
             # Check if over limit
