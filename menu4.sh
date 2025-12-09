@@ -204,6 +204,68 @@ cpu_usage+="%"
 cname=$(awk -F: '/model name/ {name=$2} END {print name}' /proc/cpuinfo)
 cores=$(awk -F: '/model name/ {core++} END {print core}' /proc/cpuinfo)
 freq=$(awk -F: ' /cpu MHz/ {freq=$2} END {print freq}' /proc/cpuinfo)
+
+# Function to get bandwidth/quota summary
+get_bw_quota_summary() {
+    local QUOTA_CONF="/etc/xray/client-quotas.conf"
+    
+    # Count total users with quotas
+    local total_quota_users=0
+    local over_limit_users=0
+    local total_usage_bytes=0
+    
+    if [ -f "$QUOTA_CONF" ] && [ -s "$QUOTA_CONF" ]; then
+        # Helper function to convert bytes to human readable
+        bytes_to_human_mini() {
+            local bytes="$1"
+            if [ "$bytes" -ge 1073741824 ]; then
+                echo "$(awk "BEGIN {printf \"%.1fGB\", $bytes/1073741824}")"
+            elif [ "$bytes" -ge 1048576 ]; then
+                echo "$(awk "BEGIN {printf \"%.1fMB\", $bytes/1048576}")"
+            else
+                echo "$(awk "BEGIN {printf \"%.0fKB\", $bytes/1024}")"
+            fi
+        }
+        
+        # Get user traffic from xray stats API
+        get_user_traffic_quick() {
+            local email="$1"
+            local uplink=0
+            local downlink=0
+            
+            if command -v xray &> /dev/null; then
+                uplink=$(xray api statsquery --server=127.0.0.1:10085 -pattern "user>>>$email>>>traffic>>>uplink" 2>/dev/null | grep -oE '"value":"[0-9]+"' | grep -oE '[0-9]+' | head -1)
+                [ -z "$uplink" ] && uplink=0
+                
+                downlink=$(xray api statsquery --server=127.0.0.1:10085 -pattern "user>>>$email>>>traffic>>>downlink" 2>/dev/null | grep -oE '"value":"[0-9]+"' | grep -oE '[0-9]+' | head -1)
+                [ -z "$downlink" ] && downlink=0
+            fi
+            
+            echo $((uplink + downlink))
+        }
+        
+        while IFS='|' read -r email total_bytes enabled; do
+            [ -z "$email" ] && continue
+            ((total_quota_users++))
+            
+            local current_usage=$(get_user_traffic_quick "$email")
+            total_usage_bytes=$((total_usage_bytes + current_usage))
+            
+            # Check if over limit
+            if [ "$current_usage" -ge "$total_bytes" ]; then
+                ((over_limit_users++))
+            fi
+        done < "$QUOTA_CONF"
+    fi
+    
+    # Display summary
+    if [ $total_quota_users -gt 0 ]; then
+        local total_usage_human=$(bytes_to_human_mini $total_usage_bytes)
+        echo -e "${BICyan} │  ${BICyan}Quota Users     :  ${BIWhite}${total_quota_users} users (${over_limit_users} over limit)${NC}"
+        echo -e "${BICyan} │  ${BICyan}Total Usage     :  ${BIWhite}${total_usage_human}${NC}"
+    fi
+}
+
 clear
 echo -e "${BICyan} ┌────────────────────────────────────────────────────────────┐${NC}"
 echo -e "${BICyan} │                  ${BIWhite}${UWhite}Server Informations${NC}"         
@@ -219,6 +281,7 @@ echo -e "${BICyan} │  ${BICyan}IP-VPS          :  ${BIWhite}$IPVPS${NC}"
 #echo -e "${BICyan} │  ${BICyan}ISP-VPS         :  ${BIWhite}$ISPVPS${NC}"  
 echo -e "${BICyan} │  ${BICyan}Daily Bandwidth :  ${BIWhite}$daily_usage ${NC}"
 echo -e "${BICyan} │  ${BICyan}Total Bandwidth :  ${BIWhite}$monthly_usage ${NC}"
+get_bw_quota_summary
 echo -e "${BICyan} └────────────────────────────────────────────────────────────┘${NC}"
 echo -e "     ${BICyan} SSH ${NC}: $ressh"" ${BICyan} NGINX ${NC}: $resngx"" ${BICyan}  XRAY ${NC}: $resv2r"" ${BICyan} TROJAN ${NC}: $resv2r"
 echo -e "     ${BICyan} DROPBEAR ${NC}: $resdbr" "${BICyan} SSH-WS ${NC}: $ressshws" Stunnel ${NC}: $sshstunel" "${BICyan}
