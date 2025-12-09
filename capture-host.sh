@@ -247,6 +247,18 @@ capture_xray_hosts() {
             if [ -n "$path_host" ] && echo "$path_host" | grep -q '[a-zA-Z]'; then
                 add_host "$path_host" "Query-Host" "$source_ip"
             fi
+            
+            # Extract tcp: prefix hosts (common in Xray logs: tcp:bug.cloudflare.com:443)
+            local tcp_host=$(echo "$line" | grep -oP "tcp:\K${HOSTNAME_PATTERN}\.[a-zA-Z]{2,}" | head -1)
+            if [ -n "$tcp_host" ] && echo "$tcp_host" | grep -q '[a-zA-Z]'; then
+                add_host "$tcp_host" "TCP-Dest" "$source_ip"
+            fi
+            
+            # Extract ws:// and wss:// URLs (common in websocket connections)
+            local ws_url=$(echo "$line" | grep -oP "wss?://\K${HOSTNAME_PATTERN}" | head -1)
+            if [ -n "$ws_url" ] && echo "$ws_url" | grep -q '[a-zA-Z]'; then
+                add_host "$ws_url" "WS-URL" "$source_ip"
+            fi
         done
     fi
     
@@ -313,6 +325,18 @@ capture_xray_hosts() {
             local path_host=$(echo "$line" | grep -oiP "[\?&]host=\K${HOSTNAME_PATTERN}" | head -1)
             if [ -n "$path_host" ] && echo "$path_host" | grep -q '[a-zA-Z]'; then
                 add_host "$path_host" "Query-Host" "$source_ip"
+            fi
+            
+            # Extract tcp: prefix hosts (common in Xray logs)
+            local tcp_host=$(echo "$line" | grep -oP "tcp:\K${HOSTNAME_PATTERN}\.[a-zA-Z]{2,}" | head -1)
+            if [ -n "$tcp_host" ] && echo "$tcp_host" | grep -q '[a-zA-Z]'; then
+                add_host "$tcp_host" "TCP-Dest" "$source_ip"
+            fi
+            
+            # Extract ws:// and wss:// URLs
+            local ws_url=$(echo "$line" | grep -oP "wss?://\K${HOSTNAME_PATTERN}" | head -1)
+            if [ -n "$ws_url" ] && echo "$ws_url" | grep -q '[a-zA-Z]'; then
+                add_host "$ws_url" "WS-URL" "$source_ip"
             fi
         done
     fi
