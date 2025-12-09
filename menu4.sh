@@ -228,7 +228,16 @@ get_bw_quota_summary() {
     
     if [ -f "$QUOTA_CONF" ] && [ -s "$QUOTA_CONF" ] && command -v xray &> /dev/null; then
         while IFS='|' read -r email total_bytes enabled; do
-            [ -z "$email" ] || [ "$enabled" != "true" ] && continue
+            # Skip if empty or not enabled
+            if [ -z "$email" ] || [ "$enabled" != "true" ]; then
+                continue
+            fi
+            
+            # Validate email format (basic sanitization to prevent command injection)
+            if ! echo "$email" | grep -qE '^[a-zA-Z0-9@._-]+$'; then
+                continue
+            fi
+            
             ((total_quota_users++))
             
             # Get uplink and downlink in one query block
